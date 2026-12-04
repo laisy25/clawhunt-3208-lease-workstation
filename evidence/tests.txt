@@ -1,0 +1,19 @@
+# S2-SPACE-003 租约模型与工位排他约束 · 测试证据
+# 生成时间(UTC): 2026-12-04T03:48:18+00:00
+# Python: 3.14.0 / Windows-11-10.0.26300-SP0
+# PostgreSQL server_version: 16.9
+# 数据库: postgresql+psycopg://postgres@127.0.0.1:55432/lease_test
+# 命令: C:\Users\36315\AppData\Local\Programs\Python\Python314\python.exe -m pytest -q (cwd=C:\Users\36315\Documents\deepseek-harness\default-workspace\deliveries\clawhunt-3208)
+# ---- pytest 原始输出 ----
+.....................................                                    [100%]
+============================== warnings summary ===============================
+tests/test_01_money.py::test_api_rejects_fractional_cents
+  C:\Users\36315\AppData\Local\Programs\Python\Python314\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_01_money.py::test_api_rejects_fractional_cents
+  C:\Users\36315\AppData\Local\Programs\Python\Python314\Lib\site-packages\starlette\testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+37 passed, 2 warnings in 10.25s

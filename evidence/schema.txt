@@ -1,0 +1,222 @@
+===== server =====
+PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+
+===== tables =====
+alembic_version
+lease
+lease_workstation
+
+===== constraints =====
+alembic_version | alembic_version_pkc | PRIMARY KEY (version_num)
+lease | ck_lease_deposit_cents_nonnegative | CHECK ((deposit_cents >= 0))
+lease | ck_lease_period | CHECK ((end_date >= start_date))
+lease | ck_lease_rent_cents_nonnegative | CHECK ((monthly_rent_cents >= 0))
+lease | ck_lease_rent_free_days | CHECK (((rent_free_days >= 0) AND (rent_free_days <= (end_date - start_date))))
+lease | ck_lease_status | CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'expiring'::character varying, 'renewed'::character varying, 'terminated'::character varying])::text[])))
+lease | ck_lease_terminated_on_window | CHECK (((terminated_on IS NULL) OR ((terminated_on >= start_date) AND (terminated_on <= end_date))))
+lease | ck_lease_termination_fields | CHECK ((((status)::text = 'terminated'::text) = ((terminated_on IS NOT NULL) AND (termination_reason_code IS NOT NULL))))
+lease | ck_lease_termination_reason | CHECK (((termination_reason_code IS NULL) OR ((termination_reason_code)::text = ANY ((ARRAY['lease_end'::character varying, 'early_exit'::character varying, 'relocation'::character varying, 'breach'::character varying, 'non_payment'::character varying, 'other'::character varying])::text[]))))
+lease | pk_lease | PRIMARY KEY (id)
+lease_workstation | ck_lease_workstation_period | CHECK ((end_date >= start_date))
+lease_workstation | fk_lease_workstation_lease_id | FOREIGN KEY (lease_id) REFERENCES lease(id) ON DELETE CASCADE
+lease_workstation | lws_no_overlap | EXCLUDE USING gist (workstation_id WITH =, daterange(start_date, end_date, '[]'::text) WITH &&) WHERE ((occupying AND (deleted_at IS NULL)))
+lease_workstation | pk_lease_workstation | PRIMARY KEY (id)
+
+===== triggers =====
+trg_lease_sync_ws_occupying | CREATE TRIGGER trg_lease_sync_ws_occupying AFTER UPDATE ON public.lease FOR EACH ROW EXECUTE FUNCTION lease_sync_ws_occupying()
+trg_lease_touch | CREATE TRIGGER trg_lease_touch BEFORE UPDATE ON public.lease FOR EACH ROW EXECUTE FUNCTION touch_updated_at()
+trg_lws_sync_occupying | CREATE TRIGGER trg_lws_sync_occupying BEFORE INSERT OR UPDATE ON public.lease_workstation FOR EACH ROW EXECUTE FUNCTION lease_ws_sync_occupying()
+trg_lws_touch | CREATE TRIGGER trg_lws_touch BEFORE UPDATE ON public.lease_workstation FOR EACH ROW EXECUTE FUNCTION touch_updated_at()
+
+===== functions =====
+cash_dist
+date_dist
+float4_dist
+float8_dist
+gbt_bit_compress
+gbt_bit_consistent
+gbt_bit_penalty
+gbt_bit_picksplit
+gbt_bit_same
+gbt_bit_union
+gbt_bool_compress
+gbt_bool_consistent
+gbt_bool_fetch
+gbt_bool_penalty
+gbt_bool_picksplit
+gbt_bool_same
+gbt_bool_union
+gbt_bpchar_compress
+gbt_bpchar_consistent
+gbt_bytea_compress
+gbt_bytea_consistent
+gbt_bytea_penalty
+gbt_bytea_picksplit
+gbt_bytea_same
+gbt_bytea_union
+gbt_cash_compress
+gbt_cash_consistent
+gbt_cash_distance
+gbt_cash_fetch
+gbt_cash_penalty
+gbt_cash_picksplit
+gbt_cash_same
+gbt_cash_union
+gbt_date_compress
+gbt_date_consistent
+gbt_date_distance
+gbt_date_fetch
+gbt_date_penalty
+gbt_date_picksplit
+gbt_date_same
+gbt_date_union
+gbt_decompress
+gbt_enum_compress
+gbt_enum_consistent
+gbt_enum_fetch
+gbt_enum_penalty
+gbt_enum_picksplit
+gbt_enum_same
+gbt_enum_union
+gbt_float4_compress
+gbt_float4_consistent
+gbt_float4_distance
+gbt_float4_fetch
+gbt_float4_penalty
+gbt_float4_picksplit
+gbt_float4_same
+gbt_float4_union
+gbt_float8_compress
+gbt_float8_consistent
+gbt_float8_distance
+gbt_float8_fetch
+gbt_float8_penalty
+gbt_float8_picksplit
+gbt_float8_same
+gbt_float8_union
+gbt_inet_compress
+gbt_inet_consistent
+gbt_inet_penalty
+gbt_inet_picksplit
+gbt_inet_same
+gbt_inet_union
+gbt_int2_compress
+gbt_int2_consistent
+gbt_int2_distance
+gbt_int2_fetch
+gbt_int2_penalty
+gbt_int2_picksplit
+gbt_int2_same
+gbt_int2_union
+gbt_int4_compress
+gbt_int4_consistent
+gbt_int4_distance
+gbt_int4_fetch
+gbt_int4_penalty
+gbt_int4_picksplit
+gbt_int4_same
+gbt_int4_union
+gbt_int8_compress
+gbt_int8_consistent
+gbt_int8_distance
+gbt_int8_fetch
+gbt_int8_penalty
+gbt_int8_picksplit
+gbt_int8_same
+gbt_int8_union
+gbt_intv_compress
+gbt_intv_consistent
+gbt_intv_decompress
+gbt_intv_distance
+gbt_intv_fetch
+gbt_intv_penalty
+gbt_intv_picksplit
+gbt_intv_same
+gbt_intv_union
+gbt_macad8_compress
+gbt_macad8_consistent
+gbt_macad8_fetch
+gbt_macad8_penalty
+gbt_macad8_picksplit
+gbt_macad8_same
+gbt_macad8_union
+gbt_macad_compress
+gbt_macad_consistent
+gbt_macad_fetch
+gbt_macad_penalty
+gbt_macad_picksplit
+gbt_macad_same
+gbt_macad_union
+gbt_numeric_compress
+gbt_numeric_consistent
+gbt_numeric_penalty
+gbt_numeric_picksplit
+gbt_numeric_same
+gbt_numeric_union
+gbt_oid_compress
+gbt_oid_consistent
+gbt_oid_distance
+gbt_oid_fetch
+gbt_oid_penalty
+gbt_oid_picksplit
+gbt_oid_same
+gbt_oid_union
+gbt_text_compress
+gbt_text_consistent
+gbt_text_penalty
+gbt_text_picksplit
+gbt_text_same
+gbt_text_union
+gbt_time_compress
+gbt_time_consistent
+gbt_time_distance
+gbt_time_fetch
+gbt_time_penalty
+gbt_time_picksplit
+gbt_time_same
+gbt_time_union
+gbt_timetz_compress
+gbt_timetz_consistent
+gbt_ts_compress
+gbt_ts_consistent
+gbt_ts_distance
+gbt_ts_fetch
+gbt_ts_penalty
+gbt_ts_picksplit
+gbt_ts_same
+gbt_ts_union
+gbt_tstz_compress
+gbt_tstz_consistent
+gbt_tstz_distance
+gbt_uuid_compress
+gbt_uuid_consistent
+gbt_uuid_fetch
+gbt_uuid_penalty
+gbt_uuid_picksplit
+gbt_uuid_same
+gbt_uuid_union
+gbt_var_decompress
+gbt_var_fetch
+gbtreekey16_in
+gbtreekey16_out
+gbtreekey2_in
+gbtreekey2_out
+gbtreekey32_in
+gbtreekey32_out
+gbtreekey4_in
+gbtreekey4_out
+gbtreekey8_in
+gbtreekey8_out
+gbtreekey_var_in
+gbtreekey_var_out
+int2_dist
+int4_dist
+int8_dist
+interval_dist
+lease_sync_ws_occupying
+lease_ws_sync_occupying
+oid_dist
+time_dist
+touch_updated_at
+ts_dist
+tstz_dist
