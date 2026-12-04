@@ -1,0 +1,204 @@
+# 会员空间平台 · 租约与工位占用 · HTTP 冒烟（真实 uvicorn + httpx）
+# http://127.0.0.1:64314 / 数据库 postgresql+psycopg://postgres@127.0.0.1:55432/lease_dev
+
+### 健康检查
+>>> GET /healthz
+<<< 200
+{
+  "status": "ok"
+}
+
+### 建租约（工位 WS，2026-01-01 ~ 2026-03-31）
+>>> POST /api/v1/leases
+>>> {"company_id":"11111111-1111-4111-8111-1111111111a1","start_date":"2026-01-01","end_date":"2026-03-31","monthly_rent_cents":1234500,"deposit_cents":2469000,"rent_free_days":7,"status":"active","workstations":[{"workstation_id":"c2d2b65c-791e-4cb0-8700-ee65e4ca885e","start_date":"2026-01-01","end_date":"2026-03-31"}]}
+<<< 201
+{
+  "id": "5d673cb9-2167-4533-a554-9811b74364f9",
+  "org_id": "11111111-1111-4111-8111-111111111111",
+  "site_id": "11111111-1111-4111-8111-111111111112",
+  "company_id": "11111111-1111-4111-8111-1111111111a1",
+  "contract_id": null,
+  "start_date": "2026-01-01",
+  "end_date": "2026-03-31",
+  "monthly_rent_cents": 1234500,
+  "deposit_cents": 2469000,
+  "rent_free_days": 7,
+  "renewal_intent": false,
+  "status": "active",
+  "terminated_on": null,
+  "termination_reason_code": null,
+  "created_at": "2026-12-04T11:48:01.432917+08:00",
+  "updated_at": "2026-12-04T11:48:01.432917+08:00",
+  "deleted_at": null,
+  "workstations": [
+    {
+      "id": "7b5e6ca6-dc78-4963-aff1-3ea07050cc72",
+      "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+      "start_date": "2026-01-01",
+      "end_date": "2026-03-31",
+      "occupying": true,
+      "deleted_at": null
+    }
+  ]
+}
+
+### 同工位同重叠时段再建一份（应 409）
+>>> POST /api/v1/leases
+>>> {"company_id":"11111111-1111-4111-8111-1111111111b2","start_date":"2026-01-01","end_date":"2026-03-31","monthly_rent_cents":1234500,"deposit_cents":2469000,"rent_free_days":7,"status":"active","workstations":[{"workstation_id":"c2d2b65c-791e-4cb0-8700-ee65e4ca885e","start_date":"2026-01-01","end_date":"2026-03-31"}]}
+<<< 409
+{
+  "code": "WORKSTATION_CONFLICT",
+  "message": "该工位在所选时段已被其他有效租约占用",
+  "details": [
+    {
+      "lease_workstation_id": "7b5e6ca6-dc78-4963-aff1-3ea07050cc72",
+      "lease_id": "5d673cb9-2167-4533-a554-9811b74364f9",
+      "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+      "company_id": "11111111-1111-4111-8111-1111111111a1",
+      "status": "active",
+      "start_date": "2026-01-01",
+      "end_date": "2026-03-31",
+      "requested_start_date": "2026-01-01",
+      "requested_end_date": "2026-03-31"
+    }
+  ]
+}
+
+### 次日续租（2026-04-01 起租，应 201）
+>>> POST /api/v1/leases
+>>> {"company_id":"11111111-1111-4111-8111-1111111111b2","start_date":"2026-04-01","end_date":"2026-06-30","monthly_rent_cents":1234500,"deposit_cents":2469000,"rent_free_days":0,"status":"active","workstations":[{"workstation_id":"c2d2b65c-791e-4cb0-8700-ee65e4ca885e","start_date":"2026-04-01","end_date":"2026-06-30"}]}
+<<< 201
+{
+  "id": "18e57da3-847b-4de8-bff1-4bc748999504",
+  "org_id": "11111111-1111-4111-8111-111111111111",
+  "site_id": "11111111-1111-4111-8111-111111111112",
+  "company_id": "11111111-1111-4111-8111-1111111111b2",
+  "contract_id": null,
+  "start_date": "2026-04-01",
+  "end_date": "2026-06-30",
+  "monthly_rent_cents": 1234500,
+  "deposit_cents": 2469000,
+  "rent_free_days": 0,
+  "renewal_intent": false,
+  "status": "active",
+  "terminated_on": null,
+  "termination_reason_code": null,
+  "created_at": "2026-12-04T11:48:01.526620+08:00",
+  "updated_at": "2026-12-04T11:48:01.526620+08:00",
+  "deleted_at": null,
+  "workstations": [
+    {
+      "id": "d0ebc2a4-02e4-4786-b925-8a2e5d5fce64",
+      "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+      "start_date": "2026-04-01",
+      "end_date": "2026-06-30",
+      "occupying": true,
+      "deleted_at": null
+    }
+  ]
+}
+
+### 工位占用视图
+>>> GET /api/v1/workstations/c2d2b65c-791e-4cb0-8700-ee65e4ca885e/occupancy
+<<< 200
+[
+  {
+    "lease_workstation_id": "7b5e6ca6-dc78-4963-aff1-3ea07050cc72",
+    "lease_id": "5d673cb9-2167-4533-a554-9811b74364f9",
+    "company_id": "11111111-1111-4111-8111-1111111111a1",
+    "status": "active",
+    "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+    "start_date": "2026-01-01",
+    "end_date": "2026-03-31"
+  },
+  {
+    "lease_workstation_id": "d0ebc2a4-02e4-4786-b925-8a2e5d5fce64",
+    "lease_id": "18e57da3-847b-4de8-bff1-4bc748999504",
+    "company_id": "11111111-1111-4111-8111-1111111111b2",
+    "status": "active",
+    "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+    "start_date": "2026-04-01",
+    "end_date": "2026-06-30"
+  }
+]
+
+### 终止第一份租约（退租日 2026-03-31）
+>>> PATCH /api/v1/leases/5d673cb9-2167-4533-a554-9811b74364f9/status
+>>> {"status":"terminated","terminated_on":"2026-03-31","termination_reason_code":"early_exit"}
+<<< 200
+{
+  "id": "5d673cb9-2167-4533-a554-9811b74364f9",
+  "org_id": "11111111-1111-4111-8111-111111111111",
+  "site_id": "11111111-1111-4111-8111-111111111112",
+  "company_id": "11111111-1111-4111-8111-1111111111a1",
+  "contract_id": null,
+  "start_date": "2026-01-01",
+  "end_date": "2026-03-31",
+  "monthly_rent_cents": 1234500,
+  "deposit_cents": 2469000,
+  "rent_free_days": 7,
+  "renewal_intent": false,
+  "status": "terminated",
+  "terminated_on": "2026-03-31",
+  "termination_reason_code": "early_exit",
+  "created_at": "2026-12-04T11:48:01.432917+08:00",
+  "updated_at": "2026-12-04T11:48:01.538665+08:00",
+  "deleted_at": null,
+  "workstations": [
+    {
+      "id": "7b5e6ca6-dc78-4963-aff1-3ea07050cc72",
+      "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+      "start_date": "2026-01-01",
+      "end_date": "2026-03-31",
+      "occupying": false,
+      "deleted_at": null
+    }
+  ]
+}
+
+### 退租后原时段重新出租（应 201）
+>>> POST /api/v1/leases
+>>> {"company_id":"11111111-1111-4111-8111-1111111111b2","start_date":"2026-01-01","end_date":"2026-03-31","monthly_rent_cents":1234500,"deposit_cents":2469000,"rent_free_days":0,"status":"active","workstations":[{"workstation_id":"c2d2b65c-791e-4cb0-8700-ee65e4ca885e","start_date":"2026-01-01","end_date":"2026-03-31"}]}
+<<< 201
+{
+  "id": "2afdf834-0739-4260-a90d-e98bebf9043b",
+  "org_id": "11111111-1111-4111-8111-111111111111",
+  "site_id": "11111111-1111-4111-8111-111111111112",
+  "company_id": "11111111-1111-4111-8111-1111111111b2",
+  "contract_id": null,
+  "start_date": "2026-01-01",
+  "end_date": "2026-03-31",
+  "monthly_rent_cents": 1234500,
+  "deposit_cents": 2469000,
+  "rent_free_days": 0,
+  "renewal_intent": false,
+  "status": "active",
+  "terminated_on": null,
+  "termination_reason_code": null,
+  "created_at": "2026-12-04T11:48:01.550917+08:00",
+  "updated_at": "2026-12-04T11:48:01.550917+08:00",
+  "deleted_at": null,
+  "workstations": [
+    {
+      "id": "245dc46e-e0bc-4fe3-99e4-69e6b501b658",
+      "workstation_id": "c2d2b65c-791e-4cb0-8700-ee65e4ca885e",
+      "start_date": "2026-01-01",
+      "end_date": "2026-03-31",
+      "occupying": true,
+      "deleted_at": null
+    }
+  ]
+}
+
+### 缺租户头（应 401）
+>>> POST /api/v1/leases
+>>> {"company_id":"11111111-1111-4111-8111-1111111111a1","start_date":"2026-01-01","end_date":"2026-03-31","monthly_rent_cents":1234500,"deposit_cents":2469000,"rent_free_days":7,"status":"active","workstations":[{"workstation_id":"c2d2b65c-791e-4cb0-8700-ee65e4ca885e","start_date":"2026-01-01","end_date":"2026-03-31"}]}
+<<< 401
+{
+  "code": "TENANT_CONTEXT_MISSING",
+  "message": "缺少或非法的 X-Org-Id / X-Site-Id 请求头",
+  "details": []
+}
+
+===== 结果 =====
+全部通过
