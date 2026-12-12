@@ -13,7 +13,7 @@ space_lease/services/lease_service.py  建租约/加挂工位/状态流转/软�
 space_lease/queries.py           冲突探测与工位占用视图
 space_lease/api/                 FastAPI 路由与租户/权限上下文
 migrations/versions/0001_lease_occupancy.py   迁移：建表 + 排他约束 + occupying 触发器
-tests/                           37 条 pytest（真 PostgreSQL 16.9）
+tests/                           38 条 pytest（真 PostgreSQL 16）
 scripts/run_tests.py             跑测试并写 evidence/tests.txt
 scripts/dump_schema.py           导出约束/触发器定义到 evidence/schema.txt
 scripts/smoke_http.py            起 uvicorn 走真 HTTP 冒烟，写 evidence/smoke.txt
@@ -21,7 +21,7 @@ scripts/smoke_http.py            起 uvicorn 走真 HTTP 冒烟，写 evidence/s
 
 ## 环境与运行
 
-- Python 3.11+（本机 3.14 验证）、PostgreSQL 16（本机 16.9 验证）、`btree_gist` 扩展（迁移自动 `CREATE EXTENSION`）。
+- Python 3.11+（本机 3.14 验证）、PostgreSQL 16（本机 16.x 验证）、`btree_gist` 扩展（迁移自动 `CREATE EXTENSION`）。
 - 连接串只从环境变量读取：`LEASE_DATABASE_URL`，例如
   `postgresql+psycopg://postgres@127.0.0.1:5432/lease`。代码里没有账号密码。
 
@@ -29,7 +29,7 @@ scripts/smoke_http.py            起 uvicorn 走真 HTTP 冒烟，写 evidence/s
 pip install -r requirements.txt
 export LEASE_DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1:5432/lease_test
 python -m alembic upgrade head          # 建表 + 排他约束 + 触发器
-python -m pytest -q                     # 37 passed
+python -m pytest -q                     # 38 passed
 python scripts/run_tests.py             # 同上，并把原始输出写进 evidence/tests.txt
 python -m alembic downgrade base        # 可回退（迁移测试里已验证）
 
@@ -90,19 +90,32 @@ ALTER TABLE lease_workstation
 ## 测试与证据
 
 ```bash
-python -m pytest -q          # 37 passed
+python -m pytest -q          # 38 passed
 ```
 
-- `evidence/tests.txt`：环境信息 + pytest 原始输出（`37 passed, 2 warnings in 10.25s`）。
+- `evidence/tests.txt`：环境信息 + pytest 原始输出（`38 passed, 2 warnings`）。
 - `evidence/schema.txt`：`pg_constraint` 里 `lws_no_overlap` 的定义、触发器与函数清单。
 - `evidence/smoke.txt`：真实 uvicorn + httpx 的请求/响应全文（含 409 明细与退租后重新出租 201）。
+- `evidence/arbitrary.txt`：300 组任意时段输入与独立标准答案的逐例对账记录（`300/300 一致`）。
+
+### 任意输入 × 标准答案（循环验证）
+
+`tests/test_07_arbitrary.py` 与 `scripts/verify_arbitrary.py` 用固定种子生成任意时段对，
+与纯 Python 闭区间相交公式（`a_start <= b_end and b_start <= a_end`，独立实现、不复用被测代码）
+逐例对账：标准答案判「冲突」时数据库必须抛 23P01，判「允许」时必须插入成功。任一例不一致即失败，
+所以结论不依赖挑好的样例，换 seed 可复算同一序列。
+
+```bash
+python -m pytest -q tests/test_07_arbitrary.py   # 1 passed（固定边界 8 例 + 随机 40 例）
+python scripts/verify_arbitrary.py               # 300/300 一致，exit 0；写 evidence/arbitrary.txt
+```
 
 与验收的对应：
 
 | 验收 | 用例 |
 | --- | --- |
-| 1. 同一工位时段重叠的两份有效租约无法同时存在 | `test_acceptance1_overlap_rejected_at_database_level`、`test_acceptance1_service_returns_409_with_conflict_detail`、`test_batch_attach_is_atomic_when_one_slot_conflicts`、`test_client_cannot_bypass_constraint_by_setting_occupying`、`test_concurrent_overlapping_insert_blocks_then_conflicts` |
-| 2. 时段首尾相接（前一份到期日次日起租）可以保存 | `test_acceptance2_adjacent_periods_can_be_saved_at_database_level`、`test_acceptance2_adjacent_periods_via_service_and_api`、`test_same_day_boundary_is_overlap_not_adjacent` |
+| 1. 同一工位时段重叠的两份有效租约无法同时存在 | `test_acceptance1_overlap_rejected_at_database_level`、`test_acceptance1_service_returns_409_with_conflict_detail`、`test_batch_attach_is_atomic_when_one_slot_conflicts`、`test_client_cannot_bypass_constraint_by_setting_occupying`、`test_concurrent_overlapping_insert_blocks_then_conflicts`、`test_arbitrary_intervals_match_reference` |
+| 2. 时段首尾相接（前一份到期日次日起租）可以保存 | `test_acceptance2_adjacent_periods_can_be_saved_at_database_level`、`test_acceptance2_adjacent_periods_via_service_and_api`、`test_same_day_boundary_is_overlap_not_adjacent`、`test_arbitrary_intervals_match_reference` |
 | 3. 金额字段为整数分（模型断言） | `test_acceptance3_money_fields_are_integer_cents`、`test_money_columns_are_bigint_in_information_schema`、`test_money_roundtrip_keeps_exact_cents`、`test_api_rejects_fractional_cents` |
 
 ## 对接点（依赖工单未落地处）
